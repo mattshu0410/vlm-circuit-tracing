@@ -17,16 +17,17 @@ def convert_gemma3_weights(gemma, cfg: HookedTransformerConfig):
     )  # NO PROBLEM HERE BECAUSE RESID_PRE_0 IS HF_TL IDENTICAL
 
     # Gemma has no biases anywhere
+    lm = gemma.model.language_model
     for l in range(cfg.n_layers):
-        # HACK to get the positional embeddings from HF model (theres currently a bug in the TLens implementation)
-        if gemma.model.language_model.layers[l].self_attn.is_sliding:
-            rotary_emb = gemma.model.language_model.rotary_emb_local
+        is_sliding = lm.layers[l].self_attn.is_sliding
+        dummy_x = torch.ones(1, device=gemma.device, dtype=cfg.dtype)
+        positions = torch.arange(cfg.n_ctx, device=gemma.device).unsqueeze(0)
+        if hasattr(lm, "rotary_emb_local"):
+            rotary_emb = lm.rotary_emb_local if is_sliding else lm.rotary_emb
+            pos_embed = rotary_emb(dummy_x, positions)
         else:
-            rotary_emb = gemma.model.language_model.rotary_emb
-        pos_embed = rotary_emb(
-            torch.ones(1, device=gemma.device, dtype=cfg.dtype),
-            torch.arange(cfg.n_ctx, device=gemma.device).unsqueeze(0),
-        )
+            layer_type = "sliding_attention" if is_sliding else "full_attention"
+            pos_embed = lm.rotary_emb(dummy_x, positions, layer_type=layer_type)
         cos, sin = pos_embed
         state_dict[f"blocks.{l}.attn.rotary_cos"] = cos.squeeze(0).to(cfg.device)
         state_dict[f"blocks.{l}.attn.rotary_sin"] = sin.squeeze(0).to(cfg.device)

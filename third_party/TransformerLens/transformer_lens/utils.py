@@ -28,7 +28,9 @@ from transformers import AutoTokenizer
 
 from transformer_lens.FactoredMatrix import FactoredMatrix
 
-CACHE_DIR = transformers.TRANSFORMERS_CACHE
+from huggingface_hub.constants import HF_HUB_CACHE
+
+CACHE_DIR = HF_HUB_CACHE
 USE_DEFAULT_VALUE = None
 
 
